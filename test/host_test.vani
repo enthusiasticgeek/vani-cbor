@@ -291,6 +291,104 @@ fn main() -> i64 {
     if c != (6 as u32) { print "reject 31 (818181818181818181818181) FAIL, got"; print c as i64; fails = fails + 1; } }
   { let d: [u8; 9] = [0xbb as u8, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]; let c: u32 = err_of(slice(ref d, 0, 9));
     if c != (11 as u32) { print "reject 32 (bb7fffffffffffffff) FAIL, got"; print c as i64; fails = fails + 1; } }
+  // lenient mode: each document fails strict with the given code, and parses
+  // lenient to the given token count (or still fails, with the given code)
+  { let d: [u8; 7] = [0xa2 as u8, 0x02, 0x61, 0x61, 0x01, 0x61, 0x62];
+    if err_of(ref d) != (7 as u32) { print "strict still rejects a2026161016162 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 5) { print "lenient parses a2026161016162 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 10] = [0xa3 as u8, 0x01, 0x61, 0x61, 0x03, 0x61, 0x63, 0x02, 0x61, 0x62];
+    if err_of(ref d) != (7 as u32) { print "strict still rejects a3016161036163026162 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 7) { print "lenient parses a3016161036163026162 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 3] = [0x19 as u8, 0x00, 0xff];
+    if err_of(ref d) != (4 as u32) { print "strict still rejects 1900ff FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 1) { print "lenient parses 1900ff FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 2] = [0x38 as u8, 0x00];
+    if err_of(ref d) != (4 as u32) { print "strict still rejects 3800 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 1) { print "lenient parses 3800 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 5] = [0x58 as u8, 0x03, 0x61, 0x62, 0x63];
+    if err_of(ref d) != (4 as u32) { print "strict still rejects 5803616263 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 1) { print "lenient parses 5803616263 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 5] = [0xfa as u8, 0x3f, 0x80, 0x00, 0x00];
+    if err_of(ref d) != (4 as u32) { print "strict still rejects fa3f800000 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 1) { print "lenient parses fa3f800000 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 9] = [0xfb as u8, 0x3f, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+    if err_of(ref d) != (4 as u32) { print "strict still rejects fb3ff0000000000000 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 1) { print "lenient parses fb3ff0000000000000 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 9] = [0xa2 as u8, 0xa1, 0x02, 0x03, 0x01, 0xa1, 0x01, 0x02, 0x04];
+    if err_of(ref d) != (7 as u32) { print "strict still rejects a2a1020301a1010204 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_END) || (k != 9) { print "lenient parses a2a1020301a1010204 FAIL"; print k; fails = fails + 1; } }
+  { let d: [u8; 7] = [0xa2 as u8, 0x01, 0x61, 0x61, 0x01, 0x61, 0x62];
+    if err_of(ref d) != (7 as u32) { print "strict still rejects a2016161016162 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_ERROR) || (cbor_error(ref st) != (7 as u32)) { print "lenient still rejects a2016161016162 FAIL"; fails = fails + 1; } }
+  { let d: [u8; 1] = [0x5f as u8];
+    if err_of(ref d) != (3 as u32) { print "strict still rejects 5f FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_ERROR) || (cbor_error(ref st) != (3 as u32)) { print "lenient still rejects 5f FAIL"; fails = fails + 1; } }
+  { let d: [u8; 2] = [0xf8 as u8, 0x18];
+    if err_of(ref d) != (9 as u32) { print "strict still rejects f818 FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_ERROR) || (cbor_error(ref st) != (9 as u32)) { print "lenient still rejects f818 FAIL"; fails = fails + 1; } }
+  { let d: [u8; 8] = [0xa2 as u8, 0x02, 0x61, 0x61, 0x01, 0x61, 0x62, 0xff];
+    if err_of(ref d) != (7 as u32) { print "strict still rejects a2026161016162ff FAIL"; fails = fails + 1; }
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 { g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) { break; } k = k + 1; }
+    if (r != CBOR_ERROR) || (cbor_error(ref st) != (8 as u32)) { print "lenient still rejects a2026161016162ff FAIL"; fails = fails + 1; } }
   // writer rejections: no room, invalid UTF-8, bad simple values
   { let small: [u8; 2] = [0 as u8; 2]; assert cbor_w_uint(mut ref small, 0, 1000 as u64) == (0 - 1); }
   { let bad: [u8; 1] = [0xff as u8]; assert cbor_w_text(mut ref out, 0, ref bad) == (0 - 1); }
@@ -316,6 +414,14 @@ fn main() -> i64 {
     assert cbor_next(mut ref st, doc) == CBOR_TRUE;
     assert cbor_next(mut ref st, doc) == CBOR_END;
     assert cbor_next(mut ref st, doc) == CBOR_END; }
+  { let d: [u8; 5] = [0x19 as u8, 0x00, 0xff, 0, 0];   // a wide head still gives its value
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, slice(ref d, 0, 3));
+    let _ = cbor_set_lenient(mut ref st);
+    assert cbor_next(mut ref st, slice(ref d, 0, 3)) == CBOR_UINT;
+    assert cbor_tok_u64(ref st) == 255;
+    let tiny: [u8; 16] = [0 as u8; 16];
+    assert cbor_set_lenient(mut ref tiny) == (0 - 1); }
   if fails != 0 { print "cbor: FAILURES"; print fails; return 1; }
   print "cbor: RFC 8949 vectors + deterministic rejections PASS";
   return 0;

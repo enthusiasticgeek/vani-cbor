@@ -112,6 +112,25 @@ for i,(h,c) in enumerate(E):
     e,n=arr(h)
     L.append(f'''  {{ let d: [u8; {max(n,1)}] = {e}; let c: u32 = err_of(slice(ref d, 0, {n}));
     if c != ({c} as u32) {{ print "reject {i} ({h[:24]}) FAIL, got"; print c as i64; fails = fails + 1; }} }}''')
+# 0.2.0 lenient mode: (hex, strict error, lenient token count or -1, lenient error)
+LENIENT = [("a2026161016162",7,5,0),("a3016161036163026162",7,7,0),("1900ff",4,1,0),("3800",4,1,0),("5803616263",4,1,0),
+           ("fa3f800000",4,1,0),("fb3ff0000000000000",4,1,0),("a2a1020301a1010204",7,9,0),
+           ("a2016161016162",7,-1,7),("5f",3,-1,3),("f818",9,-1,9),("a2026161016162ff",7,-1,8)]
+L.append("  // lenient mode: each document fails strict with the given code, and parses")
+L.append("  // lenient to the given token count (or still fails, with the given code)")
+for h,sc,ntok,lc in LENIENT:
+    e,n=arr(h)
+    L.append(f'''  {{ let d: [u8; {n}] = {e};
+    if err_of(ref d) != ({sc} as u32) {{ print "strict still rejects {h} FAIL"; fails = fails + 1; }}
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, ref d);
+    assert cbor_set_lenient(mut ref st) == 0;
+    let k: i64 = 0; let r: i64 = 0; let g: i64 = 0;
+    while g < 40 {{ g = g + 1; r = cbor_next(mut ref st, ref d); if (r == CBOR_END) || (r == CBOR_ERROR) {{ break; }} k = k + 1; }}''')
+    if ntok>=0:
+        L.append(f'''    if (r != CBOR_END) || (k != {ntok}) {{ print "lenient parses {h} FAIL"; print k; fails = fails + 1; }} }}''')
+    else:
+        L.append(f'''    if (r != CBOR_ERROR) || (cbor_error(ref st) != ({lc} as u32)) {{ print "lenient still rejects {h} FAIL"; fails = fails + 1; }} }}''')
 L.append('''  // writer rejections: no room, invalid UTF-8, bad simple values
   { let small: [u8; 2] = [0 as u8; 2]; assert cbor_w_uint(mut ref small, 0, 1000 as u64) == (0 - 1); }
   { let bad: [u8; 1] = [0xff as u8]; assert cbor_w_text(mut ref out, 0, ref bad) == (0 - 1); }
@@ -137,6 +156,14 @@ L.append('''  // writer rejections: no room, invalid UTF-8, bad simple values
     assert cbor_next(mut ref st, doc) == CBOR_TRUE;
     assert cbor_next(mut ref st, doc) == CBOR_END;
     assert cbor_next(mut ref st, doc) == CBOR_END; }
+  { let d: [u8; 5] = [0x19 as u8, 0x00, 0xff, 0, 0];   // a wide head still gives its value
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, slice(ref d, 0, 3));
+    let _ = cbor_set_lenient(mut ref st);
+    assert cbor_next(mut ref st, slice(ref d, 0, 3)) == CBOR_UINT;
+    assert cbor_tok_u64(ref st) == 255;
+    let tiny: [u8; 16] = [0 as u8; 16];
+    assert cbor_set_lenient(mut ref tiny) == (0 - 1); }
   if fails != 0 { print "cbor: FAILURES"; print fails; return 1; }
   print "cbor: RFC 8949 vectors + deterministic rejections PASS";
   return 0;
