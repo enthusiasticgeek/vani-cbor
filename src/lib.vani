@@ -47,9 +47,13 @@ const CBOR_E_STATE: u32 = 10;         // state buffer too small / doc too large
 const CBOR_E_COUNT: u32 = 11;         // more elements than bytes left
 
 // ---- little-endian words in byte slices ---------------------------------
+#[bounded_stack(bytes = 60)]
+#[wcet(cycles = 73)]
 fn cb_ld(b: ref [u8], o: u64) -> u32 {
   return (b[o] as u32) | ((b[o + 1] as u32) << (8 as u32)) | ((b[o + 2] as u32) << (16 as u32)) | ((b[o + 3] as u32) << (24 as u32));
 }
+#[bounded_stack(bytes = 68)]
+#[wcet(cycles = 84)]
 fn cb_st(b: mut ref [u8], o: u64, v: u32) -> i64 {
   b[o] = (v & (0xFF as u32)) as u8;
   b[o + 1] = ((v >> (8 as u32)) & (0xFF as u32)) as u8;
@@ -60,6 +64,7 @@ fn cb_st(b: mut ref [u8], o: u64, v: u32) -> i64 {
 
 // ---- float bit conversions (IEEE 754 binary16/32/64) --------------------
 // trailing zero bits of x (x != 0), at most 64
+#[bounded_stack(bytes = 88)]
 fn cb_tz(x: u64) -> u64 {
   if x == 0 { return 64; }
   let n: u64 = 0;
@@ -69,6 +74,7 @@ fn cb_tz(x: u64) -> u64 {
 }
 
 // f64 bits -> f32 bits if exact, else 0xFFFFFFFFFFFFFFFF
+#[bounded_stack(bytes = 248)]
 fn cb_f64_to_f32(b: u64) -> u64 {
   let none: u64 = 0xFFFFFFFFFFFFFFFF as u64;
   let sign: u64 = (b >> (63 as u64)) << (31 as u64);
@@ -91,6 +97,7 @@ fn cb_f64_to_f32(b: u64) -> u64 {
   return sign | (full >> sh);
 }
 // f32 bits -> f16 bits if exact, else 0xFFFFFFFF
+#[bounded_stack(bytes = 248)]
 fn cb_f32_to_f16(b: u64) -> u64 {
   let none: u64 = 0xFFFFFFFF as u64;
   let sign: u64 = ((b >> (31 as u64)) & (1 as u64)) << (15 as u64);
@@ -113,6 +120,7 @@ fn cb_f32_to_f16(b: u64) -> u64 {
   return sign | (full >> sh);
 }
 // f32 bits -> f64 bits (always exact)
+#[bounded_stack(bytes = 136)]
 fn cb_f32_to_f64(b: u64) -> u64 {
   let sign: u64 = ((b >> (31 as u64)) & (1 as u64)) << (63 as u64);
   let ex: u64 = (b >> (23 as u64)) & (0xFF as u64);
@@ -130,6 +138,7 @@ fn cb_f32_to_f64(b: u64) -> u64 {
   return sign | ((((ex as i64) - 127 + 1023) as u64) << (52 as u64)) | (m << (29 as u64));
 }
 // f16 bits -> f32 bits (always exact)
+#[bounded_stack(bytes = 136)]
 fn cb_f16_to_f32(b: u64) -> u64 {
   let sign: u64 = ((b >> (15 as u64)) & (1 as u64)) << (31 as u64);
   let ex: u64 = (b >> (10 as u64)) & (0x1F as u64);
@@ -147,6 +156,7 @@ fn cb_f16_to_f32(b: u64) -> u64 {
 }
 
 // ---- UTF-8 validation (RFC 3629: no overlongs, surrogates, > U+10FFFF) --
+#[bounded_stack(bytes = 132)]
 fn cbor_utf8_valid(s: ref [u8]) -> bool {
   let n: u64 = len(s);
   let i: u64 = 0;
@@ -183,6 +193,7 @@ fn cbor_utf8_valid(s: ref [u8]) -> bool {
 
 // ---- writer ---------------------------------------------------------------
 // head: major type (0..7) and argument v, shortest form
+#[bounded_stack(bytes = 152)]
 fn cbor_w_head(out: mut ref [u8], pos: i64, major: u32, v: u64) -> i64 {
   if pos < 0 { return 0 - 1; }
   let p: u64 = pos as u64;
@@ -204,12 +215,15 @@ fn cbor_w_head(out: mut ref [u8], pos: i64, major: u32, v: u64) -> i64 {
   }
   return (p + 1 + n) as i64;
 }
+#[bounded_stack(bytes = 224)]
 fn cbor_w_uint(out: mut ref [u8], pos: i64, v: u64) -> i64 { return cbor_w_head(out, pos, 0 as u32, v); }
 // any signed integer
+#[bounded_stack(bytes = 232)]
 fn cbor_w_int(out: mut ref [u8], pos: i64, v: i64) -> i64 {
   if v >= 0 { return cbor_w_head(out, pos, 0 as u32, v as u64); }
   return cbor_w_head(out, pos, 1 as u32, ((0 - 1) - v) as u64);
 }
+#[bounded_stack(bytes = 284)]
 fn cb_w_body(out: mut ref [u8], pos: i64, major: u32, data: ref [u8]) -> i64 {
   let p: i64 = cbor_w_head(out, pos, major, len(data));
   if p < 0 { return 0 - 1; }
@@ -219,7 +233,9 @@ fn cb_w_body(out: mut ref [u8], pos: i64, major: u32, data: ref [u8]) -> i64 {
   while i < len(data) { out[q + i] = data[i]; i = i + 1; }
   return (q + len(data)) as i64;
 }
+#[bounded_stack(bytes = 364)]
 fn cbor_w_bytes(out: mut ref [u8], pos: i64, data: ref [u8]) -> i64 { return cb_w_body(out, pos, 2 as u32, data); }
+#[bounded_stack(bytes = 372)]
 fn cbor_w_text(out: mut ref [u8], pos: i64, s: ref [u8]) -> i64 {
   if !cbor_utf8_valid(s) { return 0 - 1; }
   return cb_w_body(out, pos, 3 as u32, s);
@@ -227,16 +243,24 @@ fn cbor_w_text(out: mut ref [u8], pos: i64, s: ref [u8]) -> i64 {
 // container heads: n elements / n key-value pairs follow. For deterministic
 // output the caller writes map keys in increasing bytewise order of their
 // encodings (cbor_key_cmp compares two encoded keys).
+#[bounded_stack(bytes = 224)]
 fn cbor_w_array(out: mut ref [u8], pos: i64, n: u64) -> i64 { return cbor_w_head(out, pos, 4 as u32, n); }
+#[bounded_stack(bytes = 224)]
 fn cbor_w_map(out: mut ref [u8], pos: i64, n: u64) -> i64 { return cbor_w_head(out, pos, 5 as u32, n); }
+#[bounded_stack(bytes = 224)]
 fn cbor_w_tag(out: mut ref [u8], pos: i64, tag: u64) -> i64 { return cbor_w_head(out, pos, 6 as u32, tag); }
+#[bounded_stack(bytes = 217)]
 fn cbor_w_bool(out: mut ref [u8], pos: i64, v: bool) -> i64 { return cbor_w_head(out, pos, 7 as u32, if v { 21 as u64 } else { 20 as u64 }); }
+#[bounded_stack(bytes = 216)]
 fn cbor_w_null(out: mut ref [u8], pos: i64) -> i64 { return cbor_w_head(out, pos, 7 as u32, 22); }
+#[bounded_stack(bytes = 216)]
 fn cbor_w_undefined(out: mut ref [u8], pos: i64) -> i64 { return cbor_w_head(out, pos, 7 as u32, 23); }
+#[bounded_stack(bytes = 232)]
 fn cbor_w_simple(out: mut ref [u8], pos: i64, v: u64) -> i64 {
   if ((v >= 20) && (v < 32)) || (v > 255) { return 0 - 1; }      // 20..23 have their own writers; 24..31 are not simple values
   return cbor_w_head(out, pos, 7 as u32, v);
 }
+#[bounded_stack(bytes = 124)]
 fn cb_w_fixed(out: mut ref [u8], pos: i64, ib: u32, v: u64, n: u64) -> i64 {
   if pos < 0 { return 0 - 1; }
   let p: u64 = pos as u64;
@@ -247,6 +271,7 @@ fn cb_w_fixed(out: mut ref [u8], pos: i64, ib: u32, v: u64, n: u64) -> i64 {
   return (p + 1 + n) as i64;
 }
 // a float given by its IEEE 754 binary64 bits, in the shortest exact width
+#[bounded_stack(bytes = 352)]
 fn cbor_w_f64_bits(out: mut ref [u8], pos: i64, bits: u64) -> i64 {
   let s: u64 = cb_f64_to_f32(bits);
   if s != (0xFFFFFFFFFFFFFFFF as u64) {
@@ -258,6 +283,7 @@ fn cbor_w_f64_bits(out: mut ref [u8], pos: i64, bits: u64) -> i64 {
 }
 
 // bytewise comparison of two encoded keys: <0, 0, >0
+#[bounded_stack(bytes = 112)]
 fn cbor_key_cmp(a: ref [u8], b: ref [u8]) -> i64 {
   let n: u64 = if len(a) < len(b) { len(a) } else { len(b) };
   let i: u64 = 0;
@@ -274,8 +300,11 @@ fn cbor_key_cmp(a: ref [u8], b: ref [u8]) -> i64 {
 // (lo/hi), 28 error, 32 done, 36 pending tag.
 // level i at 40 + 24 i: remaining, is_map, parity (0 = next is a key),
 // key_start, prev_key_start, prev_key_end (prev_key_end 0 = none yet).
+#[bounded_stack(bytes = 48)]
+#[wcet(cycles = 22)]
 fn cb_lv(i: u64) -> u64 { return 40 + i * 24; }
 
+#[bounded_stack(bytes = 172)]
 fn cbor_init(st: mut ref [u8], doc: ref [u8]) -> i64 {
   if len(st) < CBOR_STATE_BYTES { return 0 - 1; }
   let i: u64 = 0;
@@ -283,12 +312,23 @@ fn cbor_init(st: mut ref [u8], doc: ref [u8]) -> i64 {
   if len(doc) > (0xFFFFFFF0 as u64) { let _ = cb_st(st, 28, CBOR_E_STATE); return 0 - 1; }
   return 0;
 }
+#[bounded_stack(bytes = 112)]
+#[wcet(cycles = 86)]
 fn cbor_error(st: ref [u8]) -> u32 { return cb_ld(st, 28); }
+#[bounded_stack(bytes = 116)]
+#[wcet(cycles = 87)]
 fn cbor_depth(st: ref [u8]) -> u64 { return cb_ld(st, 4) as u64; }
+#[bounded_stack(bytes = 116)]
+#[wcet(cycles = 178)]
 fn cbor_tok_u64(st: ref [u8]) -> u64 { return (cb_ld(st, 20) as u64) | ((cb_ld(st, 24) as u64) << (32 as u64)); }
+#[bounded_stack(bytes = 116)]
+#[wcet(cycles = 87)]
 fn cbor_tok_off(st: ref [u8]) -> u64 { return cb_ld(st, 12) as u64; }
+#[bounded_stack(bytes = 116)]
+#[wcet(cycles = 87)]
 fn cbor_tok_len(st: ref [u8]) -> u64 { return cb_ld(st, 16) as u64; }
 // the current float token as binary64 bits (half and single widened exactly)
+#[bounded_stack(bytes = 224)]
 fn cbor_tok_f64_bits(st: ref [u8]) -> u64 {
   let v: u64 = cbor_tok_u64(st);
   let w: u64 = cbor_tok_len(st);
@@ -297,16 +337,21 @@ fn cbor_tok_f64_bits(st: ref [u8]) -> u64 {
   return v;
 }
 // is the current string token equal to s (bytewise)?
+#[bounded_stack(bytes = 205)]
 fn cbor_tok_is(st: ref [u8], doc: ref [u8], s: ref [u8]) -> bool {
   let o: u64 = cbor_tok_off(st);
   return cbor_key_cmp(slice(doc, o, o + cbor_tok_len(st)), s) == 0;
 }
 
+#[bounded_stack(bytes = 128)]
+#[wcet(cycles = 197)]
 fn cb_fail(st: mut ref [u8], e: u32) -> i64 {
   let _ = cb_st(st, 28, e);
   let _ = cb_st(st, 8, 0xFFFFFFFF as u32);
   return CBOR_ERROR;
 }
+#[bounded_stack(bytes = 156)]
+#[wcet(cycles = 500)]
 fn cb_tok(st: mut ref [u8], t: i64, off: u64, n: u64, v: u64) -> i64 {
   let _ = cb_st(st, 8, t as u32);
   let _ = cb_st(st, 12, off as u32);
@@ -318,6 +363,7 @@ fn cb_tok(st: mut ref [u8], t: i64, off: u64, n: u64, v: u64) -> i64 {
 
 // an item finished at the current depth: map key order, counts, pops.
 // Returns 0, or an error code. Loops at most CBOR_MAX_DEPTH + 1 times.
+#[bounded_stack(bytes = 264)]
 fn cb_complete(st: mut ref [u8], doc: ref [u8]) -> u32 {
   let guard: u64 = 0;
   while guard <= CBOR_MAX_DEPTH {
@@ -348,6 +394,7 @@ fn cb_complete(st: mut ref [u8], doc: ref [u8]) -> u32 {
 
 // The next token. CBOR_END once the top-level item is complete (and no
 // bytes follow); CBOR_ERROR (sticky) on any violation.
+#[bounded_stack(bytes = 585)]
 fn cbor_next(st: mut ref [u8], doc: ref [u8]) -> i64 {
   if cb_ld(st, 28) != (0 as u32) { return CBOR_ERROR; }
   let n: u64 = len(doc);
@@ -439,6 +486,7 @@ fn cbor_next(st: mut ref [u8], doc: ref [u8]) -> i64 {
 // Skip the value that starts with the token just returned (a whole
 // container or tagged item, or nothing for a scalar). Returns the last
 // token read (CBOR_ERROR on failure). Bounded by the input length.
+#[bounded_stack(bytes = 730)]
 fn cbor_skip(st: mut ref [u8], doc: ref [u8]) -> i64 {
   let t: i64 = cb_ld(st, 8) as i64;
   let open: bool = ((t == CBOR_ARRAY) || (t == CBOR_MAP)) && (cbor_tok_u64(st) > 0);
