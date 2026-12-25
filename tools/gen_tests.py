@@ -131,6 +131,22 @@ for h,sc,ntok,lc in LENIENT:
         L.append(f'''    if (r != CBOR_END) || (k != {ntok}) {{ print "lenient parses {h} FAIL"; print k; fails = fails + 1; }} }}''')
     else:
         L.append(f'''    if (r != CBOR_ERROR) || (cbor_error(ref st) != ({lc} as u32)) {{ print "lenient still rejects {h} FAIL"; fails = fails + 1; }} }}''')
+L.append('''  // cbor_tok_head: a string's whole encoding, head included (strict and a wide head in lenient)
+  { let d: [u8; 9] = [0x82 as u8, 0x01, 0x43, 0x61, 0x62, 0x63, 0, 0, 0];
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, slice(ref d, 0, 6));
+    assert cbor_next(mut ref st, slice(ref d, 0, 6)) == CBOR_ARRAY;
+    assert cbor_tok_head(ref st) == 0;
+    assert cbor_next(mut ref st, slice(ref d, 0, 6)) == CBOR_UINT;
+    assert cbor_tok_head(ref st) == 1;
+    assert cbor_next(mut ref st, slice(ref d, 0, 6)) == CBOR_BYTES;
+    assert (cbor_tok_head(ref st) == 2) && (cbor_tok_off(ref st) == 3) && (cbor_tok_len(ref st) == 3); }
+  { let d: [u8; 5] = [0x58 as u8, 0x02, 0x61, 0x62, 0];
+    let st: [u8; 448] = [0 as u8; 448];
+    let _ = cbor_init(mut ref st, slice(ref d, 0, 4));
+    let _ = cbor_set_lenient(mut ref st);
+    assert cbor_next(mut ref st, slice(ref d, 0, 4)) == CBOR_BYTES;
+    assert (cbor_tok_head(ref st) == 0) && (cbor_tok_off(ref st) == 2) && (cbor_tok_len(ref st) == 2); }''')
 L.append('''  // writer rejections: no room, invalid UTF-8, bad simple values
   { let small: [u8; 2] = [0 as u8; 2]; assert cbor_w_uint(mut ref small, 0, 1000 as u64) == (0 - 1); }
   { let bad: [u8; 1] = [0xff as u8]; assert cbor_w_text(mut ref out, 0, ref bad) == (0 - 1); }
